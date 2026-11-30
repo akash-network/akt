@@ -82,13 +82,17 @@ type ValidatorStatus struct {
 
 // State represents the parsed consensus state for display
 type State struct {
-	Height          int64
-	Round           int
-	Step            int
-	StartTime       time.Time
-	Elapsed         time.Duration
-	ProposerAddress string
-	ProposerIndex   int
+	Height             int64
+	Round              int
+	Step               int
+	StartTime          time.Time
+	Elapsed            time.Duration
+	ObservedAt         time.Time
+	BlockStartTime     time.Time
+	BlockStartObserved bool
+	Timings            RoundTimings
+	ProposerAddress    string
+	ProposerIndex      int
 
 	// Vote stats
 	TotalValidators  int

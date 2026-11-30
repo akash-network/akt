@@ -79,9 +79,10 @@ type BlockRecord struct {
 	PrecommitPercent float64
 	Round            int
 	Step             int
-	Elapsed          time.Duration        // interval between consecutive committed headers
-	Timestamp        time.Time            // committed header time, when available
-	Validators       []BlockValidatorVote // vote snapshot per validator
+	Elapsed          time.Duration          // interval between consecutive committed headers
+	Timestamp        time.Time              // committed header time, when available
+	Timings          consensus.RoundTimings // observed final-round phases
+	Validators       []BlockValidatorVote   // vote snapshot per validator
 }
 
 // BackMsg is sent by an embedded Model (Embedded=true in ModelConfig)
@@ -404,21 +405,10 @@ func NewModel(cfg ModelConfig) Model {
 	}
 	m.providerTable = table.New(table.WithColumns(providerCols), table.WithFocused(true))
 
-	validatorCols := []table.Column{
-		{Title: "#", Width: 5},
-		{Title: "Validator", Width: 28},
-		{Title: "Power", Width: 18},
-		{Title: "Blocks (newest \u2190)", Width: 40},
-	}
+	validatorCols := validatorTableColumns()
 	m.validatorTable = table.New(table.WithColumns(validatorCols), table.WithFocused(true))
 
-	blockCols := []table.Column{
-		{Title: "Height", Width: colHeight},
-		{Title: "PV", Width: colPV},
-		{Title: "PC", Width: colPC},
-		{Title: "Elapsed", Width: colElapsed},
-		{Title: "R/S", Width: colRS},
-	}
+	blockCols := blockTableColumns()
 	m.blockTable = table.New(table.WithColumns(blockCols), table.WithFocused(true))
 
 	nodeCols := []table.Column{
@@ -1018,8 +1008,7 @@ func (m *Model) rebuildValidatorTableRows() {
 		m.validatorTable.UpdateViewport()
 		return
 	}
-	nameW := 28
-	blocksW := max(m.width-5-nameW-18-7, 20)
+	columns := validatorTableColumns()
 	rows := make([]table.Row, len(m.state.Validators))
 	for i, v := range m.state.Validators {
 		displayName := getValidatorDisplayName(v, m.monikers)
@@ -1029,17 +1018,45 @@ func (m *Model) rebuildValidatorTableRows() {
 			pct = fmt.Sprintf("%.1f%%", float64(v.VotingPower)/float64(m.state.TotalVotingPower)*100)
 		}
 		powerCell := fmt.Sprintf("%s %s", power, pct)
-		hist := m.valSignHistory[v.Index]
-		bar := renderSigningBar(hist, v.Index, m.proposerHistory, -1, blocksW)
-
 		rows[i] = table.Row{
 			fmt.Sprintf("%d", v.Index),
 			displayName,
 			powerCell,
-			bar,
+			"",
+		}
+		for j, cell := range rows[i][:3] {
+			columns[j].Width = max(columns[j].Width, lipgloss.Width(cell)+2)
 		}
 	}
+	blocksW := max(m.width-columns[0].Width-columns[1].Width-columns[2].Width-2, 1)
+	for i, v := range m.state.Validators {
+		rows[i][3] = renderSigningBar(m.valSignHistory[v.Index], v.Index, m.proposerHistory, -1, blocksW)
+	}
+	m.validatorTable.SetColumns(columns)
+	m.validatorTable.SetWidth(m.width)
 	setTableRows(&m.validatorTable, rows)
+}
+
+func validatorTableColumns() []table.Column {
+	return []table.Column{
+		{Title: "#", Width: 3},
+		{Title: "Validator", Width: 11},
+		{Title: "Power", Width: 7},
+		{Title: "Blocks (newest \u2190)", Width: 19},
+	}
+}
+
+func blockTableColumns() []table.Column {
+	return []table.Column{
+		{Title: "Height", Width: colHeight},
+		{Title: "PV", Width: colPV},
+		{Title: "PC", Width: colPC},
+		{Title: "Total", Width: 11},
+		{Title: "Propose", Width: 10},
+		{Title: "Prevote", Width: 10},
+		{Title: "Precommit", Width: 11},
+		{Title: "R/S", Width: colRS},
+	}
 }
 
 // blockRowForTable holds data for a single block row in the table.
@@ -1047,7 +1064,7 @@ type blockRowForTable struct {
 	height    int64
 	pvPct     float64
 	pcPct     float64
-	elapsed   time.Duration
+	timing    blockTimingText
 	round     int
 	step      int
 	isCurrent bool
@@ -1060,15 +1077,11 @@ func (m *Model) rebuildBlockTableRows() {
 
 	// Current live block is always the first row.
 	if m.state != nil && m.state.Height > 0 {
-		elapsed := m.state.Elapsed
-		if elapsed < 0 {
-			elapsed = 0
-		}
 		allBlocks = append(allBlocks, blockRowForTable{
 			height:    m.state.Height,
 			pvPct:     m.state.PrevotePercent,
 			pcPct:     m.state.PrecommitPercent,
-			elapsed:   elapsed,
+			timing:    liveBlockTiming(m.state, m.wsConnected),
 			round:     m.state.Round,
 			step:      m.state.Step,
 			isCurrent: true,
@@ -1081,7 +1094,7 @@ func (m *Model) rebuildBlockTableRows() {
 			height:    rec.Height,
 			pvPct:     rec.PrevotePercent,
 			pcPct:     rec.PrecommitPercent,
-			elapsed:   rec.Elapsed,
+			timing:    completedBlockTiming(rec),
 			round:     rec.Round,
 			step:      rec.Step,
 			isCurrent: false,
@@ -1100,17 +1113,14 @@ func (m *Model) rebuildBlockTableRows() {
 		if blk.isCurrent {
 			marker = "* "
 		}
-		var elapsedStr string
-		if blk.elapsed > 0 || blk.isCurrent {
-			elapsedStr = formatDuration(blk.elapsed)
-		} else {
-			elapsedStr = "-"
-		}
 		rows[i] = table.Row{
 			marker + formatNumber(blk.height),
 			fmt.Sprintf("%.1f%%", blk.pvPct*100),
 			fmt.Sprintf("%.1f%%", blk.pcPct*100),
-			elapsedStr,
+			blk.timing.Total,
+			blk.timing.Propose,
+			blk.timing.Prevote,
+			blk.timing.Precommit,
 			fmt.Sprintf("%d/%d", blk.round, blk.step),
 		}
 	}
@@ -1246,7 +1256,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case consensusSnapshotMsg:
 		if !msg.ok {
 			// Channel closed — WebSocket connection lost.
-			m.wsConnected = false
+			m.freezeConsensusTiming()
 			m.snapshotCh = nil
 			if m.state != nil && m.state.Error == nil {
 				m.state.Error = errors.New("consensus stream disconnected; reconnecting")
@@ -1254,7 +1264,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.scheduleConsensusReconnect()
 		}
 		if msg.snapshot.Err != nil {
-			m.wsConnected = false
+			m.freezeConsensusTiming()
 			if m.state == nil {
 				m.state = &consensus.State{}
 			}
@@ -1954,6 +1964,14 @@ func (m *Model) handleStateMsgInPlace(state *consensus.State) {
 	m.handleStateMsg(stateMsg{state: state})
 }
 
+func (m *Model) freezeConsensusTiming() {
+	if m.wsConnected && m.state != nil {
+		m.state.ObservedAt = time.Now()
+	}
+	m.wsConnected = false
+	m.rebuildBlockTableRows()
+}
+
 func (m *Model) handleStateMsg(msg stateMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		if m.state == nil {
@@ -1991,7 +2009,9 @@ func (m *Model) handleStateMsg(msg stateMsg) (tea.Model, tea.Cmd) {
 		// Snapshot validator votes from the current (outgoing) state
 		// and record per-validator signing history.
 		var valVotes []BlockValidatorVote
+		var timings consensus.RoundTimings
 		if m.state != nil {
+			timings = m.state.Timings
 			valVotes = make([]BlockValidatorVote, len(m.state.Validators))
 			for i, v := range m.state.Validators {
 				valVotes[i] = BlockValidatorVote{
@@ -2021,6 +2041,7 @@ func (m *Model) handleStateMsg(msg stateMsg) (tea.Model, tea.Cmd) {
 			Step:             m.peakStep,
 			Elapsed:          elapsed,
 			Timestamp:        timestamp,
+			Timings:          timings,
 			Validators:       valVotes,
 		}
 		// Prepend (newest first).
@@ -2152,6 +2173,7 @@ func (m *Model) resizeComponents() {
 		validatorRows = max(validatorRows/2, 3)
 	}
 	m.validatorTable.SetHeight(validatorRows)
+	m.rebuildValidatorTableRows()
 	setTableWidth(&m.validatorTable, m.width)
 	m.validatorTable.UpdateViewport()
 

@@ -5990,6 +5990,21 @@ restore every subscription and seed current state again. The UI MUST
 distinguish connecting/disconnected from live WebSocket data and mark retained
 observations stale.
 
+The block table and block detail show `Total`, `Propose`, `Prevote`, and
+`Precommit` durations. Phase durations belong to the displayed current/final
+round. Propose runs from Propose to Prevote; Prevote includes PrevoteWait and
+ends at Precommit; Precommit includes PrecommitWait and ends at Commit.
+Measure these boundaries when WebSocket step events are received, independently
+of the rendering cadence. They are observed timings, not node-internal metrics.
+Only observed start/end boundaries produce a completed phase duration. Missing
+boundaries, bootstrap mid-phase, and reconnects leave unavailable phases as `-`.
+Duplicate or stale events MUST NOT restart a timer. Round changes clear phase
+timings; the live total continues across rounds at the same height. A live total
+whose height start was not observed has a `>=` prefix. Completed totals remain
+consecutive committed-header intervals. Disconnected live timers freeze and
+remain visibly stale. Phase durations are not expected to sum to the header
+interval: they exclude inter-block waits and earlier rounds.
+
 Hermetic monitor tests MUST cover rejected bootstrap responses, malformed
 block/proposer events, existing precommits at attachment, cancellation under
 snapshot backpressure, and the UI's disconnected and elapsed-time states.
@@ -6062,6 +6077,14 @@ Detailed validator list with real-time vote status.
 **Actions**: j/k scroll, g/G jump to top/bottom, r refresh.
 
 **Components:** bubbles/table (validator list with selection), custom (signing history bar, proposer indicator).
+
+Validator names, power, and signing indicators remain adjacent on both the
+validator page and an expanded block's vote list. Columns fit their contents
+instead of stretching the name column to terminal width. Recompute widths when
+monikers replace fallback addresses, so stale padding does not persist. Preserve
+complete identifiers and align columns by terminal cell width, including wide
+Unicode names. Extra terminal width may show more signing history, but MUST NOT
+push vote status away from the validator identity.
 
 #### 8.3.10 Provider Fleet Monitor View (from aktop)
 
