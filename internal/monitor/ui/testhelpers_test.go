@@ -198,88 +198,39 @@ func newTestProposerHistory(n, h int) []int {
 
 // newTestBlockTableModel builds a bubbles table.Model for block history tests.
 func newTestBlockTableModel(state *consensus.State, history []BlockRecord) table.Model {
-	cols := []table.Column{
-		{Title: "Height", Width: colHeight},
-		{Title: "PV", Width: colPV},
-		{Title: "PC", Width: colPC},
-		{Title: "Elapsed", Width: colElapsed},
-		{Title: "R/S", Width: colRS},
-	}
-	t := table.New(table.WithColumns(cols), table.WithFocused(true), table.WithHeight(20))
-
+	t := table.New(table.WithColumns(blockTableColumns()), table.WithFocused(true), table.WithHeight(20))
 	ts := table.DefaultStyles()
 	ts.Header = mutedStyle
 	ts.Cell = lipgloss.NewStyle()
 	ts.Selected = highlightStyle
 	t.SetStyles(ts)
-
-	var rows []table.Row
-	if state != nil && state.Height > 0 {
-		elapsed := state.Elapsed
-		if elapsed < 0 {
-			elapsed = 0
-		}
-		rows = append(rows, table.Row{
-			"* " + formatNumber(state.Height),
-			fmt.Sprintf("%.1f%%", state.PrevotePercent*100),
-			fmt.Sprintf("%.1f%%", state.PrecommitPercent*100),
-			formatDuration(elapsed),
-			fmt.Sprintf("%d/%d", state.Round, state.Step),
-		})
+	m := Model{
+		state:        state,
+		blockHistory: history,
+		blockTable:   t,
 	}
-	for _, rec := range history {
-		rows = append(rows, table.Row{
-			"  " + formatNumber(rec.Height),
-			fmt.Sprintf("%.1f%%", rec.PrevotePercent*100),
-			fmt.Sprintf("%.1f%%", rec.PrecommitPercent*100),
-			formatDuration(rec.Elapsed),
-			fmt.Sprintf("%d/%d", rec.Round, rec.Step),
-		})
-	}
-	setTableRows(&t, rows)
-	return t
+	m.rebuildBlockTableRows()
+	return m.blockTable
 }
 
 // newTestValidatorTableModel builds a bubbles table.Model for validator tests.
 func newTestValidatorTableModel(state *consensus.State, monikers map[string]string, signHistory map[int][]bool, proposerHistory []int) table.Model {
-	cols := []table.Column{
-		{Title: "#", Width: 5},
-		{Title: "Validator", Width: 28},
-		{Title: "Power", Width: 18},
-		{Title: "Blocks (newest \u2190)", Width: 40},
-	}
-	t := table.New(table.WithColumns(cols), table.WithFocused(true), table.WithHeight(20))
-
+	t := table.New(table.WithColumns(validatorTableColumns()), table.WithFocused(true), table.WithHeight(20))
 	ts := table.DefaultStyles()
 	ts.Header = mutedStyle
 	ts.Cell = lipgloss.NewStyle()
 	ts.Selected = highlightStyle
 	t.SetStyles(ts)
-
-	if state == nil || len(state.Validators) == 0 {
-		return t
+	m := Model{
+		width:           testWidth,
+		state:           state,
+		monikers:        monikers,
+		valSignHistory:  signHistory,
+		proposerHistory: proposerHistory,
+		validatorTable:  t,
 	}
-	blocksW := 40
-	rows := make([]table.Row, len(state.Validators))
-	for i, v := range state.Validators {
-		displayName := getValidatorDisplayName(v, monikers)
-		power := formatPower(v.VotingPower)
-		pct := ""
-		if state.TotalVotingPower > 0 {
-			pct = fmt.Sprintf("%.1f%%", float64(v.VotingPower)/float64(state.TotalVotingPower)*100)
-		}
-		powerCell := fmt.Sprintf("%s %s", power, pct)
-		hist := signHistory[v.Index]
-		bar := renderSigningBar(hist, v.Index, proposerHistory, -1, blocksW)
-		rows[i] = table.Row{
-			fmt.Sprintf("%d", v.Index),
-			displayName,
-			powerCell,
-			bar,
-		}
-	}
-	setTableRows(&t, rows)
-	return t
+	m.rebuildValidatorTableRows()
+	return m.validatorTable
 }
 
 // newTestProviderTableModel builds a bubbles table.Model for provider list tests.

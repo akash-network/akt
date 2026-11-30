@@ -221,6 +221,25 @@ func TestMonitorThreeValidatorUpgradeHaltAndRestart(t *testing.T) {
 	}
 	t.Logf("full restart: height=%d prevote=%d/%d precommit=%d/%d", all.State.Height,
 		all.State.PrevotePower, all.State.TotalVotingPower, all.State.PrecommitPower, all.State.TotalVotingPower)
+
+	timed := awaitMonitorSnapshot(t, minority, 15*time.Second, func(snapshot monitorrpc.ConsensusSnapshot) bool {
+		if snapshot.State == nil || !snapshot.State.BlockStartObserved {
+			return false
+		}
+		_, propose := snapshot.State.Timings.Propose.Duration(time.Time{})
+		_, prevote := snapshot.State.Timings.Prevote.Duration(time.Time{})
+		_, precommit := snapshot.State.Timings.Precommit.Duration(time.Time{})
+		return propose && prevote && precommit
+	})
+	propose, _ := timed.State.Timings.Propose.Duration(time.Time{})
+	prevote, _ := timed.State.Timings.Prevote.Duration(time.Time{})
+	precommit, _ := timed.State.Timings.Precommit.Duration(time.Time{})
+	total := timed.State.ObservedAt.Sub(timed.State.BlockStartTime)
+	if total < propose+prevote+precommit {
+		t.Fatalf("phase durations exceed total: total=%v propose=%v prevote=%v precommit=%v", total, propose, prevote, precommit)
+	}
+	t.Logf("observed phase boundaries: height=%d round=%d total=%v propose=%v prevote=%v precommit=%v",
+		timed.State.Height, timed.State.Round, total, propose, prevote, precommit)
 }
 
 func startMonitorUpgradeCluster(t *testing.T, haltHeight int64) monitorUpgradeCluster {

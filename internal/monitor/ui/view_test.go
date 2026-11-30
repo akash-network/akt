@@ -136,7 +136,7 @@ func TestRenderExpandedValidators(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			golden.RequireEqual(t, renderExpandedValidators(validators, monikers, tc.maxRows, tc.scrollPos, testWidth))
+			golden.RequireEqual(t, renderExpandedValidators(validators, monikers, tc.maxRows, tc.scrollPos))
 		})
 	}
 }

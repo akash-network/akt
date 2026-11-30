@@ -22,7 +22,7 @@ func TestMonitorPreservesValidatorIdentifiers(t *testing.T) {
 		"consensus":   renderConsensusSection(state),
 		"list":        m.validatorTable.View(),
 		"row":         renderValidatorRowWithBlocks(v, nil, nil, nil, 100, 16, 20, false),
-		"block votes": renderExpandedValidators([]BlockValidatorVote{{Address: address}}, nil, 20, 0, 60),
+		"block votes": renderExpandedValidators([]BlockValidatorVote{{Address: address}}, nil, 20, 0),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if !strings.Contains(ansi.Strip(output), address) {
