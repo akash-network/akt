@@ -62,7 +62,7 @@ require (
 	gopkg.in/yaml.v3 v3.0.1
 	k8s.io/apimachinery v0.33.3
 	k8s.io/client-go v0.32.1
-	pkg.akt.dev/go v0.5.0-rc1.0.20261104035819-ea3d90b37574
+	pkg.akt.dev/go v0.6.1-rc1
 	pkg.akt.dev/go/sdl v0.4.5-rc0
 )
 

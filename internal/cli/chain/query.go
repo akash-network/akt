@@ -115,6 +115,7 @@ func QueryCmd() *cobra.Command {
 		GetQueryOracleCmd(),
 		GetQueryBMECmd(),
 		GetQuerySinkCmd(),
+		GetQueryHoldCmd(),
 		GetQueryModuleNameToAddressCmd(),
 	)
 

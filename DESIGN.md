@@ -1332,6 +1332,19 @@ particular, the reachable certificate `--to-genesis` option needs a separate
 product decision before removal; release-source cleanup must not silently
 change that public behavior.
 
+Hold's user-facing commands live in `akt`, consuming the SDK's
+`akash.hold.v1` types. `tx hold freeze` freezes the signing wallet permanently;
+`tx hold propose-params` submits the complete parameter set through governance.
+Both use the existing transaction client, signing, confirmation and action log.
+The four Hold queries cover parameters, pending wallets, one wallet's held
+balance and all held balances. They use the generated Hold query client with
+the resolved Cosmos client context, preserving RPC/gRPC and historical-height
+selection without adding an SDK aggregate-client method. The retained API
+name `pending` represents frozen wallets after the v2.4.0 upgrade. Pretty
+output describes that status independently of the amount held; structured
+output preserves the API field names. Hold formatters are registered explicitly
+at command-tree startup, without new package globals or initialization hooks.
+
 ### 5.2 Cobra for CLI, Bubbletea for TUI
 
 > **The TUI shell is not shipped (2026-07).** It is disabled and incomplete,

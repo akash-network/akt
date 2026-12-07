@@ -1,7 +1,6 @@
 package flags
 
 import (
-	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
 	flagdefs "pkg.akt.dev/akt/internal/flags"
@@ -23,16 +22,4 @@ func AddSinkReportFlags(flags *pflag.FlagSet) {
 // AddSinkExpectedRoundFlag binds governance actions to one settlement round.
 func AddSinkExpectedRoundFlag(flags *pflag.FlagSet) {
 	flags.Uint64(flagdefs.FlagExpectedRound, 0, "Expected settlement round (default: read from the transfer before proposing)")
-}
-
-// AddSinkProposalFlags adds the governance proposal flags shared by the
-// sink propose-* commands, plus the standard transaction flags.
-func AddSinkProposalFlags(cmd *cobra.Command, govAuthority string) {
-	flags := cmd.Flags()
-	flags.String(flagdefs.FlagTitle, "", "Proposal title (default: a description of the action)")
-	flags.String(flagdefs.FlagSummary, "", "Proposal summary (default: a description of the action)")
-	flags.String(flagdefs.FlagDeposit, "", "Initial proposal deposit, for example 50000000uakt")
-	flags.String(flagdefs.FlagAuthority, govAuthority, "Authority the sink message names (default: the governance module account)")
-	flags.Bool(flagdefs.FlagExpedite, false, "Submit as an expedited proposal: shorter voting period, higher threshold")
-	AddTxFlagsToCmd(cmd)
 }

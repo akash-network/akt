@@ -143,6 +143,8 @@ func RegisterAllTxFormatters() {
 	RegisterTx((*bmetypes.MsgMintACT)(nil), TxPrettyFormatterFunc{TitleStr: "Mint ACT", FormatFn: fmtBMEMintACT})
 	RegisterTx((*bmetypes.MsgBurnACT)(nil), TxPrettyFormatterFunc{TitleStr: "Burn ACT", FormatFn: fmtBMEBurnACT})
 
+	registerHoldTxFormatters()
+
 	// Sink
 	RegisterTx((*sinktypes.MsgSink)(nil), TxPrettyFormatterFunc{TitleStr: "Sink Deposit", FormatFn: fmtSinkDeposit})
 	RegisterTx((*sinktypes.MsgGuardianPause)(nil), TxPrettyFormatterFunc{TitleStr: "Guardian Pause", FormatFn: fmtSinkGuardianPause})
