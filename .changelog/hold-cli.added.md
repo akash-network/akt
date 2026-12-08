@@ -1,1 +1,0 @@
-- Add Hold wallet-freeze and governance parameter-update transactions, all four Hold queries, and pretty/JSON/YAML output using the SDK API for the v2.4.0 node upgrade.

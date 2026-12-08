@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+<!-- changelog: hold-cli.added.md -->
+- Add Hold wallet-freeze and governance parameter-update transactions, all four Hold queries, and pretty/JSON/YAML output using the SDK API for the v2.4.0 node upgrade.
+<!-- /changelog -->
+
+### Fixed
+
+<!-- changelog: monitor-layout-timings.fixed.md -->
+- Keep validator names beside their voting power and signing indicators, including after moniker lookup. Show total block time and observed proposal, prevote, and precommit durations in the monitor's block table and details; preserve unknown timing across incomplete observations and reconnects.
+<!-- /changelog -->
+
 ### Fixed
 
 <!-- changelog: keys-recover-stdin.fixed.md -->
