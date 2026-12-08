@@ -1060,7 +1060,7 @@ func TestSinkTransactionsRejectMissingFlagsAndSigner(t *testing.T) {
 		}
 		cmd := GetTxSinkProposeVoidCmd()
 		client := setSinkTxContext(cmd, &sinkTestQuery{}, capture, nil)
-		require.ErrorContains(t, submitSinkProposal(cmd, client, nil, "title", "summary"), "build sink proposal")
+		require.ErrorContains(t, submitModuleProposal(cmd, client, nil, "title", "summary"), "build governance proposal")
 		require.Empty(t, capture.messages)
 	})
 }
@@ -1164,7 +1164,7 @@ func TestSinkProposalAssemblyStopsBeforeBroadcast(t *testing.T) {
 		client := setSinkTxContext(cmd, &sinkTestQuery{}, capture, nil)
 		invalid := valid
 		invalid.ExpectedRound = 0
-		require.Error(t, submitSinkProposal(cmd, client, &invalid, "title", "summary"))
+		require.Error(t, submitModuleProposal(cmd, client, &invalid, "title", "summary"))
 		require.Empty(t, capture.messages)
 	})
 	t.Run("invalid signing context", func(t *testing.T) {
@@ -1172,7 +1172,7 @@ func TestSinkProposalAssemblyStopsBeforeBroadcast(t *testing.T) {
 		require.NoError(t, cmd.Flags().Set(flagdefs.FlagFeePayer, "not-an-address"))
 		capture := &moduleTxCapture{}
 		client := setSinkTxContext(cmd, &sinkTestQuery{}, capture, nil)
-		require.Error(t, submitSinkProposal(cmd, client, &valid, "title", "summary"))
+		require.Error(t, submitModuleProposal(cmd, client, &valid, "title", "summary"))
 		require.Empty(t, capture.messages)
 	})
 	t.Run("message serialization failure", func(t *testing.T) {
@@ -1184,9 +1184,9 @@ func TestSinkProposalAssemblyStopsBeforeBroadcast(t *testing.T) {
 			MsgRequestVoid: valid,
 			err:            sentinel,
 		}
-		err := submitSinkProposal(cmd, client, msg, "title", "summary")
+		err := submitModuleProposal(cmd, client, msg, "title", "summary")
 		require.ErrorIs(t, err, sentinel)
-		require.ErrorContains(t, err, "build sink proposal")
+		require.ErrorContains(t, err, "build governance proposal")
 		require.Empty(t, capture.messages)
 	})
 }

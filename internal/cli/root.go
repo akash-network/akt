@@ -83,6 +83,7 @@ func newRootCmd(bi BuildInfo, runBootstrap func(string) error) *cobra.Command {
 	// Register tx pretty formatters so that --output pretty renders
 	// human-readable transaction results (SPEC §10.11).
 	pretty.RegisterAllTxFormatters()
+	pretty.RegisterHoldQueryFormatters()
 
 	// The manager, keyring manager, and config root are lazily initialized in PersistentPreRunE.
 	var mgr *aktctx.Manager

@@ -33,6 +33,7 @@ import (
 	certtypes "pkg.akt.dev/go/node/cert/v1"
 	depltypes "pkg.akt.dev/go/node/deployment/v1beta4"
 	escrowtypes "pkg.akt.dev/go/node/escrow/v1"
+	holdtypes "pkg.akt.dev/go/node/hold/v1"
 	markettypes "pkg.akt.dev/go/node/market/v1beta5"
 	ov1 "pkg.akt.dev/go/node/oracle/v1"
 	ov2 "pkg.akt.dev/go/node/oracle/v2"
@@ -52,6 +53,7 @@ func MakeEncodingConfig() sdkutil.EncodingConfig {
 	certtypes.RegisterInterfaces(encCfg.InterfaceRegistry)
 	depltypes.RegisterInterfaces(encCfg.InterfaceRegistry)
 	escrowtypes.RegisterInterfaces(encCfg.InterfaceRegistry)
+	holdtypes.RegisterInterfaces(encCfg.InterfaceRegistry)
 	markettypes.RegisterInterfaces(encCfg.InterfaceRegistry)
 	ov1.RegisterInterfaces(encCfg.InterfaceRegistry)
 	ov2.RegisterInterfaces(encCfg.InterfaceRegistry)

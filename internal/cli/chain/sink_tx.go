@@ -9,7 +9,6 @@ import (
 
 	sdkclient "github.com/cosmos/cosmos-sdk/client"
 	sdk "github.com/cosmos/cosmos-sdk/types"
-	v1 "github.com/cosmos/cosmos-sdk/x/gov/types/v1"
 
 	cflags "pkg.akt.dev/akt/internal/cli/chain/flags"
 	flagdefs "pkg.akt.dev/akt/internal/flags"
@@ -381,7 +380,7 @@ parameters are checked locally before broadcast.`,
 			ctx := cmd.Context()
 			cl := MustClientFromContext(ctx)
 
-			authority, err := sinkProposalAuthority(cmd)
+			authority, err := moduleProposalAuthority(cmd)
 			if err != nil {
 				return err
 			}
@@ -404,13 +403,13 @@ parameters are checked locally before broadcast.`,
 				Params:    params,
 			}
 
-			return submitSinkProposal(cmd, cl, msg,
+			return submitModuleProposal(cmd, cl, msg,
 				"Update sink parameters",
 				"Replace the sink module parameters.")
 		},
 	}
 
-	cflags.AddSinkProposalFlags(cmd, DefaultGovAuthority.String())
+	cflags.AddModuleProposalFlags(cmd, DefaultGovAuthority.String())
 
 	return cmd
 }
@@ -439,7 +438,7 @@ the transfer closes as minted. Use this for a transfer that cannot be minted.`,
 				return err
 			}
 
-			authority, err := sinkProposalAuthority(cmd)
+			authority, err := moduleProposalAuthority(cmd)
 			if err != nil {
 				return err
 			}
@@ -455,14 +454,14 @@ the transfer closes as minted. Use this for a transfer that cannot be minted.`,
 				ExpectedRound: round,
 			}
 
-			return submitSinkProposal(cmd, cl, msg,
+			return submitModuleProposal(cmd, cl, msg,
 				fmt.Sprintf("Void sink transfer %s", id.String()),
 				fmt.Sprintf("Write a void order for sink transfer %s so it is voided on Solana and refunded to its sender.", id.String()))
 		},
 	}
 
 	cflags.AddSinkExpectedRoundFlag(cmd.Flags())
-	cflags.AddSinkProposalFlags(cmd, DefaultGovAuthority.String())
+	cflags.AddModuleProposalFlags(cmd, DefaultGovAuthority.String())
 
 	return cmd
 }
@@ -492,7 +491,7 @@ refund is paid. The transfer is then held until a resolution passes.`,
 				return err
 			}
 
-			authority, err := sinkProposalAuthority(cmd)
+			authority, err := moduleProposalAuthority(cmd)
 			if err != nil {
 				return err
 			}
@@ -503,13 +502,13 @@ refund is paid. The transfer is then held until a resolution passes.`,
 				Reason: reason,
 			}
 
-			return submitSinkProposal(cmd, cl, msg,
+			return submitModuleProposal(cmd, cl, msg,
 				fmt.Sprintf("Veto the void of sink transfer %s", id.String()),
 				fmt.Sprintf("Hold sink transfer %s before its refund: %s", id.String(), reason))
 		},
 	}
 
-	cflags.AddSinkProposalFlags(cmd, DefaultGovAuthority.String())
+	cflags.AddModuleProposalFlags(cmd, DefaultGovAuthority.String())
 
 	return cmd
 }
@@ -555,7 +554,7 @@ expected round is rejected when the proposal executes.`,
 				return err
 			}
 
-			authority, err := sinkProposalAuthority(cmd)
+			authority, err := moduleProposalAuthority(cmd)
 			if err != nil {
 				return err
 			}
@@ -615,14 +614,14 @@ expected round is rejected when the proposal executes.`,
 				}
 			}
 
-			return submitSinkProposal(cmd, cl, msg,
+			return submitModuleProposal(cmd, cl, msg,
 				fmt.Sprintf("Resolve sink transfer %s: %s", id.String(), strings.ToLower(args[1])),
 				fmt.Sprintf("Resolve sink transfer %s (%s): %s", id.String(), strings.ToLower(args[1]), reason))
 		},
 	}
 
 	cflags.AddSinkExpectedRoundFlag(cmd.Flags())
-	cflags.AddSinkProposalFlags(cmd, DefaultGovAuthority.String())
+	cflags.AddModuleProposalFlags(cmd, DefaultGovAuthority.String())
 
 	return cmd
 }
@@ -650,83 +649,4 @@ func sinkRound(cmd *cobra.Command, cl aclient.Client, id types.ID, flag string) 
 		return 0, fmt.Errorf("%s must be positive", flag)
 	}
 	return round, nil
-}
-
-// sinkProposalAuthority returns the authority a proposed sink message names.
-func sinkProposalAuthority(cmd *cobra.Command) (string, error) {
-	authority, err := cmd.Flags().GetString(flagdefs.FlagAuthority)
-	if err != nil {
-		return "", err
-	}
-
-	if _, err := sdk.AccAddressFromBech32(authority); err != nil {
-		return "", fmt.Errorf("invalid authority %q: %w", authority, err)
-	}
-
-	return authority, nil
-}
-
-type sinkProposalMessage interface {
-	sdk.Msg
-	sdk.HasValidateBasic
-}
-
-// submitSinkProposal wraps one sink message in a governance proposal signed
-// by the selected account and broadcasts it through the logged chain client.
-// Title and summary fall back to a description of the action.
-func submitSinkProposal(cmd *cobra.Command, cl aclient.Client, msg sinkProposalMessage, defaultTitle, defaultSummary string) error {
-	if msg == nil {
-		return fmt.Errorf("build sink proposal: missing message")
-	}
-	if err := msg.ValidateBasic(); err != nil {
-		return err
-	}
-
-	title, err := cmd.Flags().GetString(flagdefs.FlagTitle)
-	if err != nil {
-		return err
-	}
-	if strings.TrimSpace(title) == "" {
-		title = defaultTitle
-	}
-
-	summary, err := cmd.Flags().GetString(flagdefs.FlagSummary)
-	if err != nil {
-		return err
-	}
-	if strings.TrimSpace(summary) == "" {
-		summary = defaultSummary
-	}
-
-	depositArg, err := cmd.Flags().GetString(flagdefs.FlagDeposit)
-	if err != nil {
-		return err
-	}
-
-	deposit, err := sdk.ParseCoinsNormalized(depositArg)
-	if err != nil {
-		return fmt.Errorf("invalid proposal deposit %q: %w", depositArg, err)
-	}
-
-	expedite, err := cmd.Flags().GetBool(flagdefs.FlagExpedite)
-	if err != nil {
-		return err
-	}
-
-	cctx, err := GetClientTxContext(cmd)
-	if err != nil {
-		return err
-	}
-
-	proposal, err := v1.NewMsgSubmitProposal([]sdk.Msg{msg}, deposit, cctx.GetFromAddress().String(), "", title, summary, expedite)
-	if err != nil {
-		return fmt.Errorf("build sink proposal: %w", err)
-	}
-
-	resp, err := cl.Tx().BroadcastMsgs(cmd.Context(), []sdk.Msg{proposal})
-	if err != nil {
-		return err
-	}
-
-	return pretty.PrintTxResult(cmd, cl.ClientContext(), resp, proposal)
 }

@@ -204,7 +204,7 @@ Full key lifecycle: add (mnemonic, ledger, multisig, recover), delete, list, sho
 
 All `tx` and `query` commands from the Akash chain, clean-copied from `chain-sdk/go/cli`:
 
-- **Akash modules**: deployment, market, provider, cert, audit, escrow, oracle, bme
+- **Akash modules**: deployment, market, provider, cert, audit, escrow, oracle, bme, hold
 - **Cosmos SDK modules**: bank, staking, distribution, gov, authz, feegrant, slashing, vesting, upgrade, evidence, mint, params
 - **IBC**: ibc-core, ibc-transfer
 - **WASM**: store, instantiate, execute, migrate, query
@@ -671,6 +671,35 @@ Parse with `jq`:
 akt deploy deployment.yaml --bid-select cheapest --yes -o jsonl \
   | jq -r 'select(.step == "create-deployment") | .txs[0].hash'
 ```
+
+### Hold
+
+Hold supports wallet freezing and governance parameter changes on nodes with
+the v2.4.0 Hold API. Freezing is permanent: there is no unfreeze transaction.
+
+```bash
+akt query hold params
+akt query hold pending-wallets --limit 50 -o json
+akt query hold balance                         # Context's default account
+akt query hold balance <wallet-address>
+akt query hold balances --limit 50 -o yaml
+
+# Prepare an unsigned freeze transaction for review
+akt tx hold freeze --from mykey --generate-only -o json
+# Permanently freeze the signing wallet after confirmation
+akt tx hold freeze --from mykey
+
+# Edit the complete parameter object, then propose its replacement
+akt query hold params -o json > hold-params.json
+akt tx hold propose-params hold-params.json --from mykey --deposit 50000000uakt
+```
+
+`pending-wallets` retains the API's original name; on v2.4.0 it lists frozen
+wallets, including those with no held funds. `balance` returns the independent
+`pending` status and held coins. Continue list queries with `--page-key` using
+the returned `pagination.next_key`; keep `--height` and `--reverse` unchanged
+between pages. An empty `allowed_msgs` list allows no messages; a parameter
+proposal takes effect only after governance passes and executes it.
 
 ### Queries
 

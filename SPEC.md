@@ -640,6 +640,30 @@ invariants remain enforced by the chain.
   and state use their separate RPCs. The removed `record` and `open-transfers`
   commands are replaced by `transfer`, `transfers` and `disputes`.
 
+Hold commands consume the SDK's `akash.hold.v1` messages and generated query
+client. They belong to the chain-only `tx` and `query` command trees (§2.10).
+
+- `tx hold freeze` takes no positional arguments and uses the resolved signing
+  account as `MsgFreeze.address`. Help explains that freezing is permanent,
+  restricts transactions to the allowed messages, and holds staking and
+  distribution payouts. There is no unfreeze operation. Standard signing,
+  confirmation, simulation, unsigned generation and action logging apply.
+- `tx hold propose-params <params.json>` wraps `MsgUpdateParams` in
+  `MsgSubmitProposal`. The file is the complete native JSON parameter object
+  returned by `query hold params -o json`; `allowed_msgs: []` is valid and
+  means no messages are allowed. SDK validation rejects malformed or duplicate
+  type URLs and prohibited message types. The governance account is the default
+  authority; title, summary, deposit, authority and expedite flags are optional.
+- `query hold params`, `pending-wallets`, `balance [address]` and `balances`
+  cover every Hold query RPC. Lists are network-wide and use standard pagination
+  (§3.4), retaining opaque cursors and historical `--height`. A single balance
+  uses an explicit address or the default account, and fails if neither is
+  available. Invalid addresses and pagination fail before the query is sent.
+- API fields named `pending` and the `PendingWallets` RPC retain their wire
+  names. On v2.4.0 they identify permanently frozen wallets, including wallets
+  with no held coins. JSON/YAML retain these fields and all pagination metadata.
+  Pretty output describes the hold status and displays full wallet addresses.
+
 The global `--context` flag selects every context-owned resource touched by an
 invocation. This includes `context show`, `context log`, Console API key login
 and logout, keyring selection, stores, and action logs; no leaf may fall back to
@@ -834,6 +858,9 @@ akt
 │   │   ├── burn-mint <coins-to-burn> <denom-to-mint>
 │   │   ├── mint-act <coins-to-burn>
 │   │   └── burn-act <coins-to-burn>
+│   ├── hold
+│   │   ├── freeze                       # Permanently freeze the signing wallet
+│   │   └── propose-params <params.json> # Governance proposal (MsgUpdateParams)
 │   ├── sink                             # AKT to Solana transfers (§10.10 Sink)
 │   │   ├── deposit <solana-address> <amount>   # --dest-type (default 1, Solana)
 │   │   ├── guardian-pause <deposits|refunds|all>
@@ -937,6 +964,11 @@ akt
 │   │   ├── vault-state
 │   │   ├── status
 │   │   └── ledger
+│   ├── hold
+│   │   ├── params
+│   │   ├── pending-wallets             # Frozen wallets on v2.4.0; paginated
+│   │   ├── balance [address]           # Default account when omitted
+│   │   └── balances                    # Network-wide held balances; paginated
 │   ├── sink
 │   │   ├── transfer <owner/height/sequence>
 │   │   ├── transfers [owner] [status]   # Native pagination; all owners by default
@@ -7181,6 +7213,24 @@ An empty response says no reporter policy is configured.
 **Account**: native epoch, lifetime sent amount and normalized epoch sent amount.
 No daily count, pending count or UTC-day interpretation is invented.
 
+#### Hold
+
+**Params**: the full `allowed_msgs` type URLs, one per line. An empty list
+explicitly says no messages are allowed. `RenderHoldParams()` is shared by
+query and transaction renderers.
+
+**Pending wallets**: one page of complete wallet addresses. Explain that these
+wallets are frozen on v2.4.0. An empty page says no pending wallets.
+
+**Balance**: full wallet address, `Payouts held` from the response's `pending`
+boolean, and held coins via `FormatCoins()`; an empty coin set says `None`.
+The boolean is independent of the balance. On v2.4.0 it also indicates a frozen
+wallet; help explains the retained wire terminology.
+
+**Balances**: a table of full wallet addresses and held coins. An empty page
+says no held balances. Both list renderers show the total when returned and
+the opaque base64 next-page key, with a reminder to retain height and direction.
+
 #### Miscellaneous
 
 **Slashing signing info**: Table with VALIDATOR, MISSED BLOCKS, JAILED UNTIL.
@@ -7946,6 +7996,16 @@ transaction body, and structured output remains the original receipt data.
 | `MsgRestartTransfer` / `MsgConfirmMint` / `MsgConfirmVoid` | "Restart Transfer" / "Confirm Mint" / "Confirm Void" | Authority, Transfer ID, Expected Round, Evidence (confirmations), Reason |
 | `MsgUpdateParams` | "Update Sink Parameters" | Authority, then the `Sink Parameters` block |
 
+##### Hold
+
+`MsgFreeze` renders a `Freeze Wallet` section with the full wallet address and
+the permanent-freeze effect. `MsgUpdateParams` renders `Update Hold Parameters`
+with the authority and shared Hold parameter renderer. Commands pass the
+submitted message to the common transaction printer, so confirmed receipts
+without a body retain details. Pending, failed and simulated transactions must
+not claim that a wallet has already been frozen. Parameter changes remain
+governance proposals until governance executes them.
+
 #### 10.11.6 Machine-Readable Transaction Result
 
 `--output json` and `--output yaml` emit one structured document per transaction, built from the `sdk.TxResponse` rather than marshalled from it directly. Fields whose value is unknown because the transaction has not been confirmed are **absent**, never zero.
@@ -8551,6 +8611,13 @@ startup uses one fail-fast result check for SDK constructors: descriptor or
 signing configuration errors must panic rather than return a partial config.
 Tests exercise real invalid descriptor and signing configurations alongside
 the full CLI's successful nested Sink Amino encoding.
+
+Hold boundary tests cover query-context failures, default-account resolution,
+malformed wallet and coin responses, and invalid transaction configuration or
+parameter files. Rejected inputs must not reach an RPC or broadcaster, and
+malformed responses must not emit successful output. The generated Hold query
+client always allocates a response before invoking the transport; successful
+responses require field validation, not another nil-response check.
 
 ### 12.4 Coverage exceptions
 

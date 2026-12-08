@@ -133,6 +133,7 @@ func TxCmd() *cobra.Command {
 		GetTxOracleCmd(),
 		GetTxBMECmd(),
 		GetTxSinkCmd(),
+		GetTxHoldCmd(),
 	)
 
 	cmd.PersistentFlags().String(flagdefs.FlagChainID, "", "The network chain ID")
