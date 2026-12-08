@@ -1344,6 +1344,9 @@ name `pending` represents frozen wallets after the v2.4.0 upgrade. Pretty
 output describes that status independently of the amount held; structured
 output preserves the API field names. Hold formatters are registered explicitly
 at command-tree startup, without new package globals or initialization hooks.
+Hold validates the resolved wallet address once before querying and checks
+response fields at the CLI boundary. It relies on the generated client's
+guarantee of a non-nil response on success; transport errors remain unchanged.
 
 ### 5.2 Cobra for CLI, Bubbletea for TUI
 

@@ -230,6 +230,7 @@ func TestHoldListPaginationReachesBothRPCs(t *testing.T) {
 func TestHoldQueriesRejectInvalidInputBeforeRPC(t *testing.T) {
 	cases := [][]string{
 		{"balance", "not-an-address"},
+		{"balance", "first-address", "second-address"},
 		{"balance"},
 		{"params", "--height", "-1"},
 		{"balances", "--page-key", "invalid"},
@@ -249,6 +250,30 @@ func TestHoldQueriesRejectInvalidInputBeforeRPC(t *testing.T) {
 			require.Empty(t, server.calls)
 		})
 	}
+}
+
+func TestHoldQueriesRejectInvalidContextBeforeRPC(t *testing.T) {
+	for _, command := range []string{"params", "pending-wallets", "balance", "balances"} {
+		t.Run(command, func(t *testing.T) {
+			server := &holdQueryServer{calls: make(chan holdQueryCall, 1)}
+			cctx := newHoldQueryContext(t, server)
+			var out bytes.Buffer
+			err := executeHoldQuery(t, cctx, &out, command, "--node", "")
+			require.ErrorContains(t, err, "--node cannot be empty")
+			require.Empty(t, out.String())
+			require.Empty(t, server.calls)
+		})
+	}
+}
+
+func TestHoldBalanceRejectsUnresolvableDefaultAccount(t *testing.T) {
+	server := &holdQueryServer{calls: make(chan holdQueryCall, 1)}
+	cctx := newHoldQueryContext(t, server).WithFrom("missing-key").WithFromAddress(nil).WithKeyring(nil)
+	var out bytes.Buffer
+	err := executeHoldQuery(t, cctx, &out, "balance")
+	require.ErrorContains(t, err, `resolve default account "missing-key": keyring is unavailable`)
+	require.Empty(t, out.String())
+	require.Empty(t, server.calls)
 }
 
 func TestHoldBalanceExplicitAddressDoesNotResolveDefaultKey(t *testing.T) {
@@ -315,6 +340,60 @@ func TestHoldBalanceRejectsMissingOrWrongWallet(t *testing.T) {
 	}
 }
 
+func TestHoldQueriesRejectMalformedBalances(t *testing.T) {
+	address := newModuleTxFixture().from.String()
+	duplicateCoins := sdk.Coins{
+		sdk.NewInt64Coin("uakt", 1),
+		sdk.NewInt64Coin("uakt", 2),
+	}
+	for _, test := range []struct {
+		name    string
+		command string
+		balance types.Balance
+		wantErr string
+	}{
+		{
+			name:    "single balance with duplicate denominations",
+			command: "balance",
+			balance: types.Balance{
+				Address: address,
+				Coins:   duplicateCoins,
+			},
+			wantErr: "hold balance query returned malformed coins",
+		},
+		{
+			name:    "list with invalid wallet",
+			command: "balances",
+			balance: types.Balance{Address: "not-an-address"},
+			wantErr: "hold balances query returned malformed wallet address",
+		},
+		{
+			name:    "list with duplicate denominations",
+			command: "balances",
+			balance: types.Balance{
+				Address: address,
+				Coins:   duplicateCoins,
+			},
+			wantErr: "hold balances query returned malformed coins",
+		},
+	} {
+		for _, format := range []string{"pretty", "json", "yaml"} {
+			t.Run(test.name+"/"+format, func(t *testing.T) {
+				server := &holdQueryServer{
+					calls:    make(chan holdQueryCall, 1),
+					balance:  test.balance,
+					balances: []types.Balance{test.balance},
+				}
+				var out bytes.Buffer
+				err := executeHoldQuery(t, newHoldQueryContext(t, server), &out, test.command, "-o", format)
+				require.ErrorContains(t, err, test.wantErr)
+				require.Empty(t, out.String())
+				require.Len(t, server.calls, 1)
+			})
+		}
+	}
+}
+
 func holdTestDir(t *testing.T) string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
@@ -343,6 +422,39 @@ func TestHoldFreezeUsesSignerAndPropagatesBroadcastFailure(t *testing.T) {
 	wantErr := errors.New("broadcast unavailable")
 	capture = &moduleTxCapture{err: wantErr}
 	require.ErrorIs(t, runModuleTxHandler(t, newModuleTxFixture(), GetTxHoldFreezeCmd(), capture, io.Discard), wantErr)
+}
+
+func TestHoldTransactionsRejectInvalidConfigurationBeforeBroadcast(t *testing.T) {
+	t.Run("invalid fee payer", func(t *testing.T) {
+		cmd := GetTxHoldFreezeCmd()
+		require.NoError(t, cmd.Flags().Set("fee-payer", "not-an-address"))
+		capture := &moduleTxCapture{}
+		var out bytes.Buffer
+		err := runModuleTxHandler(t, newModuleTxFixture(), cmd, capture, &out)
+		require.Error(t, err)
+		require.Empty(t, capture.messages)
+		require.Empty(t, out.String())
+	})
+	t.Run("invalid proposal authority", func(t *testing.T) {
+		cmd := GetTxHoldProposeParamsCmd()
+		require.NoError(t, cmd.Flags().Set("authority", "not-an-address"))
+		capture := &moduleTxCapture{}
+		var out bytes.Buffer
+		err := runModuleTxHandler(t, newModuleTxFixture(), cmd, capture, &out, "unused.json")
+		require.ErrorContains(t, err, "invalid authority")
+		require.Empty(t, capture.messages)
+		require.Empty(t, out.String())
+	})
+	t.Run("missing parameter file", func(t *testing.T) {
+		file := filepath.Join(holdTestDir(t), "missing.json")
+		capture := &moduleTxCapture{}
+		var out bytes.Buffer
+		err := runModuleTxHandler(t, newModuleTxFixture(), GetTxHoldProposeParamsCmd(), capture, &out, file)
+		require.ErrorIs(t, err, os.ErrNotExist)
+		require.ErrorContains(t, err, "read hold parameters")
+		require.Empty(t, capture.messages)
+		require.Empty(t, out.String())
+	})
 }
 
 func TestHoldParameterProposalWrapsAndValidatesCompleteParams(t *testing.T) {

@@ -8589,6 +8589,13 @@ signing configuration errors must panic rather than return a partial config.
 Tests exercise real invalid descriptor and signing configurations alongside
 the full CLI's successful nested Sink Amino encoding.
 
+Hold boundary tests cover query-context failures, default-account resolution,
+malformed wallet and coin responses, and invalid transaction configuration or
+parameter files. Rejected inputs must not reach an RPC or broadcaster, and
+malformed responses must not emit successful output. The generated Hold query
+client always allocates a response before invoking the transport; successful
+responses require field validation, not another nil-response check.
+
 ### 12.4 Coverage exceptions
 
 The shared checked-in exception registry covers exact active changed-line

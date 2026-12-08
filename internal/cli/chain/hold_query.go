@@ -52,9 +52,6 @@ func GetQueryHoldParamsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := requireQueryResponse("hold params", res); err != nil {
-				return err
-			}
 			return pretty.PrintQueryResult(cmd, cctx, &res.Params)
 		},
 	}
@@ -86,9 +83,6 @@ the name pending-wallets. Continue with --page-key from the response, keeping
 			if err != nil {
 				return err
 			}
-			if err := requireQueryResponse("hold pending-wallets", res); err != nil {
-				return err
-			}
 			return pretty.PrintQueryResult(cmd, cctx, res)
 		},
 	}
@@ -106,16 +100,7 @@ func GetQueryHoldBalanceCmd() *cobra.Command {
 The response's pending flag indicates that payouts are held; on v2.4.0 it also
 means the wallet is frozen. An empty balance does not mean the wallet is unfrozen.`,
 		Example: "  akt query hold balance\n  akt query hold balance <wallet-address> -o json",
-		Args: func(cmd *cobra.Command, args []string) error {
-			if err := cobra.MaximumNArgs(1)(cmd, args); err != nil {
-				return err
-			}
-			if len(args) == 1 {
-				_, err := sdk.AccAddressFromBech32(args[0])
-				return err
-			}
-			return nil
-		},
+		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cctx, err := getHoldQueryContext(cmd)
 			if err != nil {
@@ -139,9 +124,6 @@ means the wallet is frozen. An empty balance does not mean the wallet is unfroze
 
 			res, err := types.NewQueryClient(cctx).Balance(cctx.CmdContext, &types.QueryBalanceRequest{Address: address})
 			if err != nil {
-				return err
-			}
-			if err := requireQueryResponse("hold balance", res); err != nil {
 				return err
 			}
 			if res.Balance.Address != address {
@@ -178,9 +160,6 @@ Use pending-wallets to include frozen wallets that have no held coins.`,
 			}
 			res, err := types.NewQueryClient(cctx).Balances(cctx.CmdContext, &types.QueryBalancesRequest{Pagination: page})
 			if err != nil {
-				return err
-			}
-			if err := requireQueryResponse("hold balances", res); err != nil {
 				return err
 			}
 			for _, balance := range res.Balances {
