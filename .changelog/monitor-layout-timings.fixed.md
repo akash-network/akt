@@ -1,0 +1,1 @@
+- Keep validator names beside their voting power and signing indicators, including after moniker lookup. Show total block time and observed proposal, prevote, and precommit durations in the monitor's block table and details; preserve unknown timing across incomplete observations and reconnects.

@@ -236,6 +236,7 @@ func (c *Client) consumeConsensusConnection(
 			if err := ws.ReadJSON(&resp); err != nil {
 				return consensusTransportError{err: err}
 			}
+			resp.receivedAt = time.Now()
 		}
 		if resp.Error != nil {
 			return fmt.Errorf("consensus subscription failed: RPC error %d: %s", resp.Error.Code, resp.Error.Message)
@@ -253,6 +254,9 @@ func (c *Client) consumeConsensusConnection(
 			tracker = newConsensusTracker(validators)
 		}
 
+		if !resp.receivedAt.IsZero() {
+			tracker.observedAt = resp.receivedAt
+		}
 		snap, changed := tracker.handleMessage(resp.Result)
 		if !changed {
 			continue
@@ -329,9 +333,10 @@ type consensusWSRequest struct {
 }
 
 type consensusWSResponse struct {
-	ID     int             `json:"id"`
-	Result json.RawMessage `json:"result"`
-	Error  *struct {
+	receivedAt time.Time
+	ID         int             `json:"id"`
+	Result     json.RawMessage `json:"result"`
+	Error      *struct {
 		Code    int    `json:"code"`
 		Message string `json:"message"`
 		Data    string `json:"data,omitempty"`
@@ -410,6 +415,7 @@ func subscribeConsensusEvents(ctx context.Context, ws consensusSubscriptionSocke
 		if err := ws.ReadJSON(&response); err != nil {
 			return nil, fmt.Errorf("await subscription acknowledgement: %w", err)
 		}
+		response.receivedAt = time.Now()
 		name, ok := subscriptions[response.ID]
 		if !ok {
 			return nil, fmt.Errorf("subscription acknowledgement has unexpected response id %d", response.ID)
@@ -465,11 +471,15 @@ type consensusTracker struct {
 	validatorPowers map[int]int64 // validator_index -> voting_power
 	totalPower      int64
 
-	initialized bool
-	height      int64
-	round       int
-	step        int
-	startTime   time.Time
+	initialized        bool
+	height             int64
+	round              int
+	step               int
+	startTime          time.Time
+	observedAt         time.Time
+	blockStartTime     time.Time
+	blockStartObserved bool
+	timings            consensus.RoundTimings
 
 	proposerAddr  string
 	proposerIndex int
@@ -495,6 +505,7 @@ func newConsensusTracker(validators []consensus.Validator) *consensusTracker {
 		validatorPowers: powers,
 		totalPower:      totalPower,
 		proposerIndex:   -1, // unknown until the bootstrap snapshot or a NewRound event
+		observedAt:      time.Now(),
 		prevoted:        make(map[int]bool),
 		precommited:     make(map[int]bool),
 	}
@@ -648,6 +659,13 @@ func (t *consensusTracker) handleNewRoundStepEvent(data json.RawMessage) (Consen
 		return ConsensusSnapshot{}, false
 	}
 
+	if step > t.step {
+		t.timings.ObserveStep(step, t.observedAt)
+		if round == 0 && step == int(cstypes.RoundStepNewHeight) {
+			t.blockStartTime = t.observedAt
+			t.blockStartObserved = true
+		}
+	}
 	t.step = step
 	if proposer != nil {
 		t.proposerAddr = proposer.Address
@@ -667,6 +685,10 @@ func (t *consensusTracker) advanceTo(height int64, round int) bool {
 		}
 	}
 
+	if !t.initialized || height != t.height {
+		t.blockStartTime = t.observedAt
+		t.blockStartObserved = false
+	}
 	t.initialized = true
 	t.height = height
 	t.resetForRound(round)
@@ -679,7 +701,8 @@ func (t *consensusTracker) resetForRound(round int) {
 	t.step = 0
 	t.proposerAddr = ""
 	t.proposerIndex = -1
-	t.startTime = time.Now()
+	t.startTime = t.observedAt
+	t.timings = consensus.RoundTimings{}
 	t.prevoted = make(map[int]bool)
 	t.precommited = make(map[int]bool)
 	t.pvPower = 0
@@ -736,22 +759,26 @@ func (t *consensusTracker) buildState() *consensus.State {
 	}
 
 	return &consensus.State{
-		Height:           t.height,
-		Round:            t.round,
-		Step:             t.step,
-		StartTime:        t.startTime,
-		Elapsed:          time.Since(t.startTime),
-		ProposerAddress:  t.proposerAddr,
-		ProposerIndex:    t.proposerIndex,
-		TotalValidators:  len(t.validators),
-		TotalVotingPower: t.totalPower,
-		PrevoteCount:     len(t.prevoted),
-		PrevotePower:     t.pvPower,
-		PrevotePercent:   pvPct,
-		PrevoteBitArray:  bitArray.String(),
-		PrecommitCount:   len(t.precommited),
-		PrecommitPower:   t.pcPower,
-		PrecommitPercent: pcPct,
-		Validators:       vals,
+		Height:             t.height,
+		Round:              t.round,
+		Step:               t.step,
+		StartTime:          t.startTime,
+		Elapsed:            time.Since(t.startTime),
+		ObservedAt:         t.observedAt,
+		BlockStartTime:     t.blockStartTime,
+		BlockStartObserved: t.blockStartObserved,
+		Timings:            t.timings,
+		ProposerAddress:    t.proposerAddr,
+		ProposerIndex:      t.proposerIndex,
+		TotalValidators:    len(t.validators),
+		TotalVotingPower:   t.totalPower,
+		PrevoteCount:       len(t.prevoted),
+		PrevotePower:       t.pvPower,
+		PrevotePercent:     pvPct,
+		PrevoteBitArray:    bitArray.String(),
+		PrecommitCount:     len(t.precommited),
+		PrecommitPower:     t.pcPower,
+		PrecommitPercent:   pcPct,
+		Validators:         vals,
 	}
 }

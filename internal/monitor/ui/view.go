@@ -432,8 +432,8 @@ const consensusThreshold = 0.667
 // overviewOverhead is the number of lines consumed by title, tabs, header,
 // progress bars, and margins above the block table.
 // title(1) + hub tabs(1) + sub tabs(1) + blank(1) + section header(3) +
-// progress bars(2) + blank(1) = 10
-const overviewOverhead = 10
+// progress bars(2) + blank(1) + timing legend(1) = 11
+const overviewOverhead = 11
 
 // governanceOverhead is the number of lines consumed by chrome around
 // the governance module list/param view.
@@ -499,6 +499,8 @@ func renderBlockProgress(ctx ViewContext) string {
 	if state == nil || state.Height == 0 {
 		b.WriteString(mutedStyle.Render("  Waiting for block data..."))
 	} else {
+		b.WriteString(mutedStyle.Render("  Phases: current/final round; - unknown; >= partial total"))
+		b.WriteString("\n")
 		b.WriteString(ctx.BlockTable.View())
 	}
 	b.WriteString("\n")
@@ -517,17 +519,14 @@ func renderBlockDetailOverlay(ctx ViewContext) string {
 	// Determine block info based on expanded index.
 	var height int64
 	var pvPct, pcPct float64
-	var elapsed time.Duration
+	timing := completedBlockTiming(BlockRecord{})
 	var round, step int
 
 	if ctx.ExpandedBlock == 0 && ctx.State != nil {
 		height = ctx.State.Height
 		pvPct = ctx.State.PrevotePercent
 		pcPct = ctx.State.PrecommitPercent
-		elapsed = ctx.State.Elapsed
-		if elapsed < 0 {
-			elapsed = 0
-		}
+		timing = liveBlockTiming(ctx.State, ctx.WSConnected)
 		round = ctx.State.Round
 		step = ctx.State.Step
 	} else if ctx.ExpandedBlock > 0 {
@@ -537,7 +536,7 @@ func renderBlockDetailOverlay(ctx ViewContext) string {
 			height = rec.Height
 			pvPct = rec.PrevotePercent
 			pcPct = rec.PrecommitPercent
-			elapsed = rec.Elapsed
+			timing = completedBlockTiming(rec)
 			round = rec.Round
 			step = rec.Step
 		}
@@ -549,17 +548,20 @@ func renderBlockDetailOverlay(ctx ViewContext) string {
 	b.WriteString("\n")
 
 	// Block stats
-	b.WriteString(fmt.Sprintf("  %s %s  %s %s  %s %s  %s %s\n",
+	b.WriteString(fmt.Sprintf("  %s %s  %s %s  %s %s\n",
 		labelStyle.Render("PV:"), colorVotePercent(pvPct),
 		labelStyle.Render("PC:"), colorVotePercent(pcPct),
-		labelStyle.Render("Elapsed:"), valueStyle.Render(formatDuration(elapsed)),
 		labelStyle.Render("R/S:"), valueStyle.Render(fmt.Sprintf("%d/%d", round, step))))
+	b.WriteString(fmt.Sprintf("  Total: %s  Propose: %s  Prevote: %s  Precommit: %s\n",
+		timing.Total, timing.Propose, timing.Prevote, timing.Precommit))
+	b.WriteString(mutedStyle.Render("  Phases: observed current/final round; - unknown; >= partial total"))
+	b.WriteString("\n")
 
 	b.WriteString("\n")
 
 	// Validator vote list — use most of the terminal height.
-	maxRows := termHeight - 6
-	b.WriteString(renderExpandedValidators(ctx.ExpandedValidators, ctx.Monikers, maxRows, ctx.ExpandedScroll, termWidth))
+	maxRows := termHeight - 8
+	b.WriteString(renderExpandedValidators(ctx.ExpandedValidators, ctx.Monikers, maxRows, ctx.ExpandedScroll))
 
 	// Help text
 	b.WriteString(mutedStyle.Render("  esc/h/\u2190: back"))
@@ -569,8 +571,8 @@ func renderBlockDetailOverlay(ctx ViewContext) string {
 }
 
 // renderExpandedValidators renders the validator vote list for an expanded block,
-// sorted by voting power descending. The name column stretches to fill width.
-func renderExpandedValidators(votes []BlockValidatorVote, monikers map[string]string, maxRows, scrollPos, termWidth int) string {
+// sorted by voting power descending, with columns sized to their contents.
+func renderExpandedValidators(votes []BlockValidatorVote, monikers map[string]string, maxRows, scrollPos int) string {
 	if len(votes) == 0 {
 		return ""
 	}
@@ -588,11 +590,20 @@ func renderExpandedValidators(votes []BlockValidatorVote, monikers map[string]st
 		totalPower += v.VotingPower
 	}
 
-	// Compute name column width: total width minus indent(6) + power(18) + pv(4) + pc(4) + gaps(8)
-	powerW := 18
-	nameW := termWidth - 6 - powerW - 4 - 4 - 8
-	if nameW < 16 {
-		nameW = 16
+	names := make([]string, len(sorted))
+	powers := make([]string, len(sorted))
+	nameW, powerW := len("Validator"), len("Power")
+	for i, v := range sorted {
+		names[i] = getValidatorDisplayName(consensus.ValidatorStatus{
+			Address: v.Address,
+			PubKey:  v.PubKey,
+		}, monikers)
+		powers[i] = formatPower(v.VotingPower)
+		if totalPower > 0 {
+			powers[i] += fmt.Sprintf(" %.1f%%", float64(v.VotingPower)/float64(totalPower)*100)
+		}
+		nameW = max(nameW, lipgloss.Width(names[i]))
+		powerW = max(powerW, lipgloss.Width(powers[i]))
 	}
 
 	var b strings.Builder
@@ -615,14 +626,6 @@ func renderExpandedValidators(votes []BlockValidatorVote, monikers map[string]st
 
 	for i := startIdx; i < endIdx; i++ {
 		v := sorted[i]
-		name := ""
-		if monikers != nil && v.PubKey != "" {
-			name = stripEmojis(strings.TrimSpace(monikers[v.PubKey]))
-		}
-		if name == "" {
-			name = v.Address
-		}
-
 		g := glyphs.G()
 		pvIcon := voteNoStyle.Render(g.VoteNo)
 		if v.Prevoted {
@@ -633,16 +636,9 @@ func renderExpandedValidators(votes []BlockValidatorVote, monikers map[string]st
 			pcIcon = voteYesStyle.Render(g.VoteYes)
 		}
 
-		power := formatPower(v.VotingPower)
-		pct := ""
-		if totalPower > 0 {
-			pct = fmt.Sprintf("%.1f%%", float64(v.VotingPower)/float64(totalPower)*100)
-		}
-		powerCell := fmt.Sprintf("%s %s", power, pct)
-
 		line := fmt.Sprintf("      %s  %s  %s  %s",
-			monikerStyle.Render(fmt.Sprintf("%-*s", nameW, name)),
-			mutedStyle.Render(fmt.Sprintf("%*s", powerW, powerCell)),
+			monikerStyle.Width(nameW).Render(names[i]),
+			mutedStyle.Render(fmt.Sprintf("%*s", powerW, powers[i])),
 			centerAlign(pvIcon, 4),
 			centerAlign(pcIcon, 4))
 		b.WriteString(line)

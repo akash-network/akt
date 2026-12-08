@@ -173,6 +173,15 @@ labels; every event updates accounting independently of the display cadence. A
 disconnected stream is visibly disconnected, never labeled as HTTP polling,
 and its old percentages are marked stale.
 
+The block list and details expose total time plus proposal, prevote, and
+precommit phase durations for the current/final round. The consensus tracker
+records phase boundaries at WebSocket receipt; wait steps belong to their vote
+phase. Missing boundaries remain unknown. Round transitions reset phase timing
+without resetting the height's live total. A partial live total is marked `>=`;
+completed totals use header intervals. Disconnection freezes live timers.
+Validator table widths follow current content, including after moniker lookup,
+so names stay beside power and signing indicators even in a wide terminal.
+
 Upgrade behavior is proved against a throwaway three-validator chain, not only
 mock events. The validators hold 60%, 25%, and 15% of voting power and halt at
 one height. Restarting only the RPC validator gives the monitor a live endpoint
